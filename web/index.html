@@ -3,50 +3,194 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>CampusGPT | Answer Quality Lab</title>
+  <meta name="color-scheme" content="light dark">
+  <title>CampusGPT | RAG Research Dashboard</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <header class="masthead"><div class="brand"><div class="mark">C</div><div><strong>CampusGPT</strong><small>Answer quality lab</small></div></div><span class="status"><span class="dot"></span> Local workspace</span></header>
-  <main class="layout">
-    <aside class="sidebar">
-      <div class="section-title">Retrieval settings</div>
-      <label for="method">Search method</label>
-      <select id="method"><option value="bm25">BM25</option><option value="tfidf">TF-IDF cosine</option></select>
-      <label for="chunk-size">Sentences per chunk</label>
-      <select id="chunk-size"><option value="1">1 sentence</option><option value="2" selected>2 sentences</option><option value="3">3 sentences</option><option value="6">6 sentences</option></select>
-      <label for="top-k">Top K passages</label>
-      <select id="top-k"><option value="1">1 passage</option><option value="2" selected>2 passages</option><option value="4">4 passages</option><option value="6">6 passages</option></select>
-      <label for="threshold">Evidence threshold <output id="threshold-value">0.46</output></label>
-      <input id="threshold" type="range" min=".1" max=".95" step=".01" value=".46">
-      <label for="mode">Answer mode</label>
-      <select id="mode"><option value="extractive">Extractive · offline</option><option id="llm-option" value="llm" disabled>LLM synthesis · disabled</option></select>
-      <p class="micro">Higher threshold abstains more often. Coverage is not a calibrated probability.</p>
-      <div class="divider"></div>
-      <div class="section-title">Knowledge base</div>
-      <div class="stat"><span>Policy documents</span><strong id="doc-count">—</strong></div>
-      <div class="stat"><span>Evidence sentences</span><strong id="sentence-count">—</strong></div>
-      <details><summary>Browse corpus</summary><ul id="doc-list"></ul></details>
-      <p class="micro">Original fictional policies. Not official university guidance.</p>
-    </aside>
-    <section class="workspace">
-      <div class="intro"><p class="eyebrow">RETRIEVAL-AUGMENTED Q&A</p><h1>How can I help?</h1><p>Ask a campus policy question and inspect exactly where each answer comes from.</p></div>
-      <form id="question-form" class="query"><label class="sr-only" for="question">Policy question</label><textarea id="question" maxlength="500" required placeholder="e.g. How many books can I borrow from the library?"></textarea><div class="query-footer"><span id="char-count">0 / 500</span><button id="ask" type="submit">Ask CampusGPT <span aria-hidden="true">↗</span></button></div></form>
-      <div class="examples"><button type="button" data-example="What is the minimum attendance needed for the final examination?">Attendance eligibility</button><button type="button" data-example="What is the cost of a monthly shuttle pass?">Shuttle pass cost</button><button type="button" data-example="What are the exact shuttle departure times on Mondays?">Test a missing answer</button></div>
-      <div id="error" class="error hidden" role="alert"></div>
-      <section id="response" class="result hidden" aria-live="polite"><div class="result-heading"><h2>Answer</h2><span id="answer-state" class="pill"></span></div>
-        <div id="answer-text"></div><div class="result-meta"><span id="coverage"></span><span id="retrieval-count"></span></div>
-        <div class="tabs"><button type="button" data-tab="sources" class="active">Cited evidence</button><button type="button" data-tab="retrieved">Retrieved passages</button></div>
-        <div id="sources" class="evidence-list"></div><div id="retrieved" class="evidence-list hidden"></div>
-      </section>
-      <section class="benchmark"><div class="benchmark-heading"><div><p class="eyebrow">EVALUATION HARNESS</p><h2>Measured results</h2></div><span class="status">30 test questions</span></div>
-        <div class="metrics" id="metric-cards"></div>
-        <div class="table-wrap"><table><thead><tr><th>Retriever</th><th>Chunk / K</th><th>Hit rate</th><th>All docs</th><th>Faithfulness*</th><th>Overall pass</th></tr></thead><tbody id="benchmark-rows"></tbody></table></div>
-        <p class="micro">*Verbatim claim support, not semantic accuracy. Hit rate is measured on answerable questions; overall pass includes fact completeness and correct abstention. Re-run evaluate.py to reproduce.</p>
+  <header class="topbar">
+    <button class="brand" id="brand-home" type="button" aria-label="Open chat">
+      <span class="brand-mark">C</span>
+      <span><strong>CampusGPT</strong><small>RAG research dashboard</small></span>
+    </button>
+    <div class="topbar-actions">
+      <span class="status-pill"><span class="status-dot"></span><span id="server-status">Local workspace</span></span>
+      <button class="icon-button" id="theme-toggle" type="button" aria-label="Switch theme">◐</button>
+    </div>
+  </header>
+
+  <nav class="nav-tabs" aria-label="Primary navigation">
+    <button class="nav-button active" data-page="chat" type="button">Chat & traces</button>
+    <button class="nav-button" data-page="documents" type="button">Documents</button>
+    <button class="nav-button" data-page="evaluation" type="button">Evaluation</button>
+  </nav>
+
+  <main>
+    <section id="page-chat" class="page active" aria-labelledby="chat-title">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">EVIDENCE-GROUNDED QUESTION ANSWERING</p>
+          <h1 id="chat-title">Research conversation</h1>
+          <p>Ask a policy question, inspect the retrieved passages, and review the answer decision.</p>
+        </div>
+        <button class="secondary-button" id="clear-chat" type="button">Clear conversation</button>
+      </div>
+
+      <div class="chat-layout">
+        <section class="chat-panel" aria-label="Conversation">
+          <div id="conversation" class="conversation" aria-live="polite">
+            <div class="empty-state" id="chat-empty">
+              <span class="empty-icon">C</span>
+              <h2>Start with a campus policy question</h2>
+              <p>Answers are generated only from retrieved evidence and can abstain when support is weak.</p>
+            </div>
+          </div>
+          <div id="chat-loading" class="loading-row hidden" role="status">
+            <span class="spinner"></span><span>Retrieving evidence and composing an answer…</span>
+          </div>
+          <div id="chat-error" class="error-banner hidden" role="alert"></div>
+          <form id="question-form" class="prompt-form">
+            <label for="question" class="sr-only">Policy question</label>
+            <textarea id="question" maxlength="500" required rows="3" placeholder="Ask a campus policy question…"></textarea>
+            <div class="prompt-footer">
+              <span id="char-count">0 / 500</span>
+              <button id="ask" class="primary-button" type="submit">Ask CampusGPT <span>↗</span></button>
+            </div>
+          </form>
+          <div class="example-row" id="examples">
+            <button type="button" data-example="What is the minimum attendance needed for the final examination?">Attendance</button>
+            <button type="button" data-example="What does a replacement student identity card cost?">Identity card</button>
+            <button type="button" data-example="What are the exact shuttle departure times on Mondays?">Missing evidence</button>
+          </div>
+        </section>
+
+        <aside class="config-panel" aria-label="Retrieval configuration">
+          <div class="panel-heading">
+            <div><p class="eyebrow">ACTIVE CONFIGURATION</p><h2>Retrieval controls</h2></div>
+            <span class="configured-pill">Live</span>
+          </div>
+          <label for="method">Search method</label>
+          <select id="method">
+            <option value="bm25">BM25 · lexical baseline</option>
+            <option value="tfidf">TF-IDF · lexical baseline</option>
+            <option value="semantic">Semantic · Sentence Transformers</option>
+            <option value="hybrid">Hybrid · RRF fusion</option>
+          </select>
+          <div class="control-grid">
+            <div>
+              <label for="chunk-size">Chunk size</label>
+              <input id="chunk-size" type="number" min="1" max="8" value="2">
+            </div>
+            <div>
+              <label for="chunk-overlap">Overlap</label>
+              <input id="chunk-overlap" type="number" min="0" max="7" value="0">
+            </div>
+          </div>
+          <label for="top-k">Top K passages <output id="top-k-value">2</output></label>
+          <input id="top-k" type="range" min="1" max="20" value="2">
+          <label for="threshold">Evidence threshold <output id="threshold-value">0.46</output></label>
+          <input id="threshold" type="range" min="0.10" max="0.95" step="0.01" value="0.46">
+          <label class="toggle-row" for="rerank">
+            <span><strong>Cross-encoder rerank</strong><small>Optional, requires Sentence Transformers</small></span>
+            <input id="rerank" type="checkbox">
+          </label>
+          <label for="mode">Answer mode</label>
+          <select id="mode">
+            <option value="extractive">Extractive · offline</option>
+            <option id="llm-option" value="llm" disabled>LLM · disabled</option>
+          </select>
+          <div class="config-note">
+            <strong id="config-summary">BM25 · 2 sentence chunks · K=2</strong>
+            <span>Coverage is a support heuristic, not a calibrated probability.</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="page-documents" class="page" aria-labelledby="documents-title">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">KNOWLEDGE BASE</p>
+          <h1 id="documents-title">Document management</h1>
+          <p>Upload, index, inspect, search, and remove PDF, TXT, and Markdown documents.</p>
+        </div>
+      </div>
+      <div class="document-toolbar">
+        <form id="upload-form" class="upload-form">
+          <input id="document-file" type="file" accept=".pdf,.txt,.md,.markdown" required>
+          <button class="primary-button" type="submit">Upload & index</button>
+        </form>
+        <label class="search-control" for="document-search">
+          <span class="sr-only">Search documents</span>
+          <input id="document-search" type="search" placeholder="Search document titles…">
+        </label>
+      </div>
+      <div id="document-error" class="error-banner hidden" role="alert"></div>
+      <div id="document-loading" class="loading-row hidden" role="status"><span class="spinner"></span><span>Indexing document…</span></div>
+      <div id="document-list" class="document-grid"></div>
+      <div id="document-empty" class="empty-state hidden">
+        <h2>No documents found</h2>
+        <p>Upload a PDF, TXT, or Markdown file to add evidence to the workspace.</p>
+      </div>
+      <section id="passage-inspector" class="passage-inspector hidden" aria-labelledby="passage-title">
+        <div class="panel-heading">
+          <div><p class="eyebrow">PASSAGE INSPECTOR</p><h2 id="passage-title">Document passages</h2></div>
+          <button class="secondary-button" id="close-passages" type="button">Close</button>
+        </div>
+        <div id="passage-list"></div>
       </section>
     </section>
+
+    <section id="page-evaluation" class="page" aria-labelledby="evaluation-title">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">MEASURED QUALITY</p>
+          <h1 id="evaluation-title">Evaluation dashboard</h1>
+          <p>Baseline results from the bundled test split. Re-run the evaluation harness to reproduce.</p>
+        </div>
+        <div class="button-row">
+          <button class="secondary-button" id="export-json" type="button">Export JSON</button>
+          <button class="secondary-button" id="export-csv" type="button">Export CSV</button>
+        </div>
+      </div>
+      <div id="evaluation-error" class="error-banner hidden" role="alert"></div>
+      <div id="evaluation-empty" class="empty-state hidden"><h2>No evaluation results</h2><p>Run `python evaluate.py --split test` to generate results.</p></div>
+      <div id="evaluation-content">
+        <div class="metric-grid" id="evaluation-metrics"></div>
+        <div class="evaluation-grid">
+          <section class="chart-card">
+            <div class="panel-heading"><div><p class="eyebrow">COMPARISON</p><h2>Retrieval and answer quality</h2></div></div>
+            <div id="quality-chart" class="bar-chart"></div>
+          </section>
+          <section class="chart-card">
+            <div class="panel-heading"><div><p class="eyebrow">TRADE-OFF</p><h2>Abstention vs answer pass</h2></div></div>
+            <div id="tradeoff-chart" class="bar-chart"></div>
+          </section>
+        </div>
+        <section class="table-card">
+          <div class="panel-heading"><div><p class="eyebrow">CONFIGURATIONS</p><h2>Summary table</h2></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Retriever</th><th>Chunk / K</th><th>Hit@K</th><th>Precision@K</th><th>Answer relevance</th><th>Correct abstention</th><th>Overall pass</th></tr></thead>
+              <tbody id="evaluation-table"></tbody>
+            </table>
+          </div>
+          <p class="micro">Exact quote support is not semantic entailment. Semantic faithfulness is left uncomputed unless a real semantic judge is run.</p>
+        </section>
+      </div>
+    </section>
   </main>
-  <footer>CampusGPT · RAG Answer Quality Lab · Synthetic demonstration data</footer>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <dialog id="source-dialog" class="source-dialog">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">SOURCE PASSAGE</p><h2 id="source-dialog-title">Evidence</h2></div>
+      <button class="icon-button" id="close-source-dialog" type="button" aria-label="Close source passage">×</button>
+    </div>
+    <p id="source-dialog-meta" class="micro"></p>
+    <p id="source-dialog-text"></p>
+  </dialog>
+  <footer>CampusGPT · Local RAG Answer Quality Lab · Synthetic demonstration data</footer>
 </body>
 </html>

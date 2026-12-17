@@ -1,0 +1,6 @@
+# Core CampusGPT uses only the Python standard library.
+# Install these optional packages for PDF uploads and neural retrieval.
+pypdf>=4.0,<6
+numpy>=1.26,<3
+faiss-cpu>=1.8,<2
+sentence-transformers>=3.0,<6

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CampusGPT | Answer Quality Lab</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="masthead"><div class="brand"><div class="mark">C</div><div><strong>CampusGPT</strong><small>Answer quality lab</small></div></div><span class="status"><span class="dot"></span> Local workspace</span></header>
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="section-title">Retrieval settings</div>
+      <label for="method">Search method</label>
+      <select id="method"><option value="bm25">BM25</option><option value="tfidf">TF-IDF cosine</option></select>
+      <label for="chunk-size">Sentences per chunk</label>
+      <select id="chunk-size"><option value="1">1 sentence</option><option value="2" selected>2 sentences</option><option value="3">3 sentences</option><option value="6">6 sentences</option></select>
+      <label for="top-k">Top K passages</label>
+      <select id="top-k"><option value="1">1 passage</option><option value="2" selected>2 passages</option><option value="4">4 passages</option><option value="6">6 passages</option></select>
+      <label for="threshold">Evidence threshold <output id="threshold-value">0.46</output></label>
+      <input id="threshold" type="range" min=".1" max=".95" step=".01" value=".46">
+      <label for="mode">Answer mode</label>
+      <select id="mode"><option value="extractive">Extractive · offline</option><option id="llm-option" value="llm" disabled>LLM synthesis · disabled</option></select>
+      <p class="micro">Higher threshold abstains more often. Coverage is not a calibrated probability.</p>
+      <div class="divider"></div>
+      <div class="section-title">Knowledge base</div>
+      <div class="stat"><span>Policy documents</span><strong id="doc-count">—</strong></div>
+      <div class="stat"><span>Evidence sentences</span><strong id="sentence-count">—</strong></div>
+      <details><summary>Browse corpus</summary><ul id="doc-list"></ul></details>
+      <p class="micro">Original fictional policies. Not official university guidance.</p>
+    </aside>
+    <section class="workspace">
+      <div class="intro"><p class="eyebrow">RETRIEVAL-AUGMENTED Q&A</p><h1>How can I help?</h1><p>Ask a campus policy question and inspect exactly where each answer comes from.</p></div>
+      <form id="question-form" class="query"><label class="sr-only" for="question">Policy question</label><textarea id="question" maxlength="500" required placeholder="e.g. How many books can I borrow from the library?"></textarea><div class="query-footer"><span id="char-count">0 / 500</span><button id="ask" type="submit">Ask CampusGPT <span aria-hidden="true">↗</span></button></div></form>
+      <div class="examples"><button type="button" data-example="What is the minimum attendance needed for the final examination?">Attendance eligibility</button><button type="button" data-example="What is the cost of a monthly shuttle pass?">Shuttle pass cost</button><button type="button" data-example="What are the exact shuttle departure times on Mondays?">Test a missing answer</button></div>
+      <div id="error" class="error hidden" role="alert"></div>
+      <section id="response" class="result hidden" aria-live="polite"><div class="result-heading"><h2>Answer</h2><span id="answer-state" class="pill"></span></div>
+        <div id="answer-text"></div><div class="result-meta"><span id="coverage"></span><span id="retrieval-count"></span></div>
+        <div class="tabs"><button type="button" data-tab="sources" class="active">Cited evidence</button><button type="button" data-tab="retrieved">Retrieved passages</button></div>
+        <div id="sources" class="evidence-list"></div><div id="retrieved" class="evidence-list hidden"></div>
+      </section>
+      <section class="benchmark"><div class="benchmark-heading"><div><p class="eyebrow">EVALUATION HARNESS</p><h2>Measured results</h2></div><span class="status">30 test questions</span></div>
+        <div class="metrics" id="metric-cards"></div>
+        <div class="table-wrap"><table><thead><tr><th>Retriever</th><th>Chunk / K</th><th>Hit rate</th><th>All docs</th><th>Faithfulness*</th><th>Overall pass</th></tr></thead><tbody id="benchmark-rows"></tbody></table></div>
+        <p class="micro">*Verbatim claim support, not semantic accuracy. Hit rate is measured on answerable questions; overall pass includes fact completeness and correct abstention. Re-run evaluate.py to reproduce.</p>
+      </section>
+    </section>
+  </main>
+  <footer>CampusGPT · RAG Answer Quality Lab · Synthetic demonstration data</footer>
+</body>
+</html>

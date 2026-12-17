@@ -1,0 +1,11 @@
+method,chunk_size,top_k,threshold,mode,questions,answerable_questions,unanswerable_questions,retrieval_hit_rate,retrieval_doc_recall,all_gold_docs_rate,citation_integrity,verbatim_faithfulness,answered_rate,answerable_fact_recall,answerable_pass_rate,unanswerable_abstention,overall_pass_rate,split
+bm25,1,4,0.46,extractive,30,24,6,1.0,1.0,1.0,1.0,1.0,0.9333,0.9655,0.9583,0.3333,0.8333,test
+bm25,2,4,0.46,extractive,30,24,6,1.0,1.0,1.0,1.0,1.0,0.9333,0.9655,0.9583,0.3333,0.8333,test
+bm25,3,4,0.46,extractive,30,24,6,1.0,1.0,1.0,1.0,1.0,0.9333,0.9655,0.9583,0.3333,0.8333,test
+bm25,2,2,0.46,extractive,30,24,6,1.0,1.0,1.0,1.0,1.0,0.9,0.9655,0.9583,0.5,0.8667,test
+bm25,2,1,0.46,extractive,30,24,6,1.0,0.9583,0.9167,1.0,1.0,0.8667,0.8621,0.8333,0.6667,0.8,test
+tfidf,1,4,0.46,extractive,30,24,6,1.0,1.0,1.0,1.0,1.0,0.9333,0.9655,0.9583,0.3333,0.8333,test
+tfidf,2,4,0.46,extractive,30,24,6,1.0,1.0,1.0,1.0,1.0,0.9333,0.931,0.9167,0.3333,0.8,test
+tfidf,3,4,0.46,extractive,30,24,6,1.0,1.0,1.0,1.0,1.0,0.9333,0.931,0.9167,0.3333,0.8,test
+tfidf,2,2,0.46,extractive,30,24,6,1.0,1.0,1.0,1.0,1.0,0.9,0.9655,0.9583,0.5,0.8667,test
+tfidf,2,1,0.46,extractive,30,24,6,1.0,0.9583,0.9167,1.0,1.0,0.8667,0.8966,0.875,0.6667,0.8333,test

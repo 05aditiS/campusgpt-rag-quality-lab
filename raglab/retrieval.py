@@ -2,6 +2,7 @@
 import math
 import re
 from collections import Counter
+from typing import Callable, Iterable, TypeVar
 
 STOP = set("a an the is are was were be been being to of for in on at by from with and or as it its my your our i we you they their can could should would do does did may must am how what when where which who why me need have has had will then than if about per".split())
 
@@ -54,3 +55,22 @@ class LexicalIndex:
 def coverage(query, evidence):
     query_set = set(tokenize(query))
     return len(query_set & set(tokenize(evidence))) / max(1, len(query_set))
+
+T = TypeVar("T")
+
+def rrf_fusion(rankings: Iterable[list[tuple[T, float]]], rrf_k: int = 60,
+               key: Callable[[T], str] = lambda item: item.id) -> list[tuple[T, float]]:
+    """Fuse ranked lists with Reciprocal Rank Fusion."""
+    if rrf_k < 0:
+        raise ValueError("RRF k must be non-negative")
+    fused: dict[str, tuple[T, float]] = {}
+    for ranking in rankings:
+        for rank, (item, _) in enumerate(ranking, 1):
+            item_key = key(item)
+            previous = fused.get(item_key)
+            score = 1.0 / (rrf_k + rank)
+            if previous:
+                fused[item_key] = (previous[0], previous[1] + score)
+            else:
+                fused[item_key] = (item, score)
+    return sorted(fused.values(), key=lambda pair: (-pair[1], key(pair[0])))

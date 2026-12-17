@@ -11,6 +11,9 @@ class Sentence:
     doc_id: str
     title: str
     text: str
+    source: str = ""
+    page: int = 1
+    format: str = "md"
 
 @dataclass(frozen=True)
 class Chunk:
@@ -34,19 +37,38 @@ def load_corpus(folder=DEFAULT_CORPUS):
         body = " ".join(line.strip() for line in lines[1:] if line.strip())
         # Splits at sentence endings followed by uppercase words, preserving decimals and p.m.
         parts = re.split(r"(?<=[.!?])\s+(?=[A-Z])", body)
-        sentences = tuple(Sentence(f"{path.stem}:s{i}", path.stem, title, s.strip()) for i, s in enumerate(parts, 1) if s.strip())
+        sentences = tuple(
+            Sentence(
+                f"{path.stem}:s{i}",
+                path.stem,
+                title,
+                s.strip(),
+                source=str(path),
+                page=1,
+                format="md",
+            )
+            for i, s in enumerate(parts, 1)
+            if s.strip()
+        )
         if sentences:
             docs[path.stem] = sentences
     if not docs:
         raise ValueError(f"No nonempty Markdown documents found in {folder}")
     return docs
 
-def make_chunks(docs, size=2):
+def make_chunks(docs, size=2, overlap=0):
     if size < 1:
         raise ValueError("chunk size must be positive")
+    if overlap < 0 or overlap >= size:
+        raise ValueError("chunk overlap must be non-negative and smaller than chunk size")
     chunks = []
     for doc_id, sentences in docs.items():
-        for start in range(0, len(sentences), size):
+        chunk_number = 1
+        step = size - overlap
+        for start in range(0, len(sentences), step):
             items = sentences[start:start+size]
-            chunks.append(Chunk(f"{doc_id}:c{start//size+1}", doc_id, items[0].title, items))
+            chunks.append(Chunk(f"{doc_id}:c{chunk_number}", doc_id, items[0].title, items))
+            chunk_number += 1
+            if start + size >= len(sentences):
+                break
     return chunks

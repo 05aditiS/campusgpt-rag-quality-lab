@@ -5,5 +5,13 @@ venv/
 .env
 .env.*
 !.env.example
+*.key
+*.pem
+secrets/
 .DS_Store
 .vscode/
+data/uploads/
+data/private/
+data/.embedding-cache/
+results/private/
+*.pdf

@@ -1,152 +1,186 @@
-# CampusGPT — RAG Answer Quality Lab
+# CampusGPT RAG Quality Lab
 
-A local, explainable campus-policy question answering system and evaluation harness, built for the **UrSpayce AI Labs RAG Answer Quality Lab**. The objective is to measure where retrieval and answer quality succeed or fail, not merely to make a chatbot.
+A question-answering system for campus policies, with an evaluation harness that
+measures **where retrieval works, where answers fail, and when the system should
+say "I don't know."**
 
-**Data disclaimer:** the 24 bundled documents describe a fictional university. The policies and credit-denominated fees are synthetic examples, not actual university rules.
+> **Key finding:** at least one correct document was retrieved for all 24
+> answerable test questions, but the system wrongly answered 3 of the 6
+> unanswerable ones. Good retrieval did not guarantee safe answers.
 
-## Quick start
+## Why this project?
 
-Requirements: Python 3.10+ and a modern web browser. No package installs, API key, GPU or Internet access are required for the offline demo.
+A student may ask about a fee, deadline or hostel rule. A wrong answer that sounds
+confident can be worse than no answer. This project asks three questions:
 
-1. Extract the project folder.
-2. Open the folder in VS Code (File → Open Folder) and open its integrated terminal.
-3. Run:
+1. Did the system find the right document?
+2. Is the answer backed by an exact source sentence?
+3. Does it decline when the documents don't contain the answer?
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Policy documents] --> B[Sentence chunks]
+    B --> C[Retriever]
+    Q[Question] --> C
+    C --> D[Select evidence sentences]
+    D --> E{Enough evidence?}
+    E -- Yes --> F[Answer with citations]
+    E -- No --> G[Abstain]
+```
+
+1. **Chunking:** policy documents are split into small groups of sentences.
+2. **Retrieval:** the question is matched against those chunks.
+3. **Evidence selection:** up to two relevant sentences are chosen.
+4. **Coverage check:** weak word overlap with the question triggers abstention.
+5. **Answer:** the evidence is returned with exact sentence IDs as citations.
+
+The default mode is **extractive**: it copies source sentences instead of
+generating text. This makes each answer easy to trace.
+
+### Retrieval options
+
+| Method | How it matches | Main trade-off |
+|---|---|---|
+| `bm25` (default) | Weighted keywords | Fast and explainable, weak on paraphrases |
+| `tfidf` | Keyword vectors | Simple baseline, also weak on paraphrases |
+| `semantic` | Sentence embeddings | Handles paraphrases, needs a model |
+| `hybrid` | Combined rankings | Can use both signals, but is more complex |
+
+An optional cross-encoder reranker is available with `--rerank`.
+
+## Dataset
+
+| Item | Count |
+|---|---:|
+| Fictional policy documents | 24 |
+| Evidence sentences | 144 |
+| Labelled questions | 40 |
+| Development questions | 10 |
+| Test questions | 30 (24 answerable, 6 unanswerable) |
+
+All policies are fictional and should not be used as real campus advice.
+
+## Results
+
+Reference setup: BM25, two sentences per chunk, `top_k=2`, threshold `0.46`.
+
+| Metric | Result |
+|---|---:|
+| Overall pass rate | 26/30 (86.7%) |
+| Answerable questions passed | 23/24 (95.8%) |
+| Unanswerable questions declined | 3/6 (50.0%) |
+| Answerable questions with a correct document retrieved | 24/24 (100%) |
+| Verbatim faithfulness | 100% |
+
+With only 30 questions, the approximate 95% confidence interval for the overall
+pass rate is 70–95%. For abstention it is 19–81%.
+
+**Verbatim faithfulness** means the answer was copied exactly from a retrieved
+passage. It does not mean the answer was relevant or correct.
+
+### Effect of retrieving more passages
+
+| Top K | Answerable passed | Unanswerable declined |
+|---:|---:|---:|
+| 1 | 83.3% | 66.7% |
+| 2 | 95.8% | 50.0% |
+| 4 | 95.8% | 33.3% |
+
+Moving from 1 to 2 passages improved answers but reduced abstention. Moving from
+2 to 4 reduced abstention again without improving the answerable pass rate.
+This is why the reference setup uses `top_k=2`.
+
+## What failed?
+
+| Question | Wrong behaviour | Likely cause |
+|---|---|---|
+| Court booking duration | Returned the booking procedure | Repeated keywords outranked the 90-minute sentence |
+| Number of AC hostel rooms | Returned room-change rules | Shared hostel vocabulary |
+| Placement coordinator's name | Returned profile instructions | Topic matched, but no person was named |
+| Football field fee | Returned a revaluation fee | Generic word "fee" matched |
+
+The first question was answerable. The other three should have been declined.
+**Topic similarity is not the same as having the answer.** See
+[FAILURE_ANALYSIS.md](FAILURE_ANALYSIS.md) for details.
+
+## Getting started
+
+Requires Python 3.10 or newer.
 
 ```bash
+git clone https://github.com/05aditiS/campusgpt-rag-quality-lab.git
+cd campusgpt-rag-quality-lab
+pip install -r requirements.txt
 python app.py
 ```
 
-On Windows, use `py app.py` if `python` is not available.
+Open `http://localhost:8000`.
 
-Open **http://127.0.0.1:8000**. Try the provided examples, change the retrieval settings and view cited evidence and retrieved passages. Stop the server with Ctrl+C. If port 8000 is busy, run `python app.py --port 8001`.
-
-### Evaluate and test
-
-From the same folder:
+### Run the evaluation
 
 ```bash
-python evaluate.py --split dev
-python evaluate.py --split test
-python -m unittest discover -s tests -v
+# Reference setup
+python evaluate.py --split test --method bm25 --chunk-size 2 --top-k 2 --threshold 0.46 --single
+
+# Compare all retrieval methods
+python evaluate.py --split test --all-methods
 ```
 
-Evaluation writes CSV and JSON results under `results/`. Select your own configuration, for example:
+`evaluate.py` defaults to `top_k=4`, so set `--top-k 2` to use the reference
+value. Summary and per-question results are saved as CSV and JSON in `results/`.
+
+### Run the tests
 
 ```bash
-python evaluate.py --split test --single --method bm25 --chunk-size 2 --top-k 2 --threshold 0.46
+python -m unittest discover -s tests
 ```
 
-## Architecture
+### Optional LLM mode
 
-```mermaid
-flowchart TD
-  A[24 Markdown documents] --> B[Sentence IDs and configurable chunks]
-  B --> C[BM25 or TF-IDF index]
-  Q[Question] --> C
-  C --> D[Top K passages]
-  D --> E[Evidence sentence selection]
-  E --> F{Enough query coverage?}
-  F -->|Yes| G[Exact quoted answer with citations]
-  F -->|No| H[Abstain]
-  D --> I[Optional LLM synthesis with quote validation]
-  G --> J[Evaluation harness]
-  H --> J
-  I --> J
-```
+The project can send retrieved evidence to a chat-completions endpoint. See
+`.env.example` for configuration. This path has only been tested with a mock, so
+no LLM quality results are claimed.
 
-The default system is **extractive retrieval-augmented Q&A**, not an LLM pretending to be a chatbot. BM25 and TF-IDF are sparse retrievers; neither uses neural embeddings. The engine ranks passages, reranks sentences against the question, selects up to two sentences, and refuses an answer when lexical evidence is weak. Each citation maps to an exact passage sentence ID. The UI exposes the context and threshold rather than hiding retrieval behavior.
-
-The optional generative mode below adds actual LLM synthesis. Separating the deterministic baseline from LLM generation makes the comparison reproducible and demonstrates how retrieval can be evaluated independently of a model.
-
-## Corpus and benchmark
-
-- 24 original Markdown documents, 144 evidence sentences, 40 labelled questions.
-- 10 development questions; 30 test questions (24 answerable and 6 unanswerable).
-- Direct, paraphrased, exception, multi-document and missing-information queries.
-- Each answerable question includes gold document IDs and short required fact phrases.
-- The corpus and benchmark were authored together. The test split is a convenience split, not an independent external validation set; results must not be generalized.
-
-## Metrics
-
-| Metric | Calculation |
-| --- | --- |
-| Retrieval hit rate | Answerable questions with at least one gold document in the top K / all answerable questions |
-| Document recall | Average fraction of gold documents retrieved, on answerable questions |
-| All gold docs rate | Answerable questions with every required document retrieved / all answerable |
-| Citation integrity | Claims with a verified, exact quote from a retrieved sentence / emitted claims |
-| Verbatim faithfulness | Extractive claims exactly equal to their verified source sentence / emitted claims |
-| Answerable pass rate | Answerable questions with all required fact phrases present and no abstention / all answerable |
-| Unanswerable abstention | Correct abstentions / unanswerable questions |
-| Overall pass | Questions meeting the relevant answerable or unanswerable criterion / all questions |
-
-Verbatim faithfulness is a deliberately narrow grounding measure. A copied sentence can still be irrelevant, and phrase matching is not a semantic correctness judge. No metric is fabricated; `evaluate.py` computes them from its runs. Generated paraphrases need human entailment review and receive no automatic verbatim faithfulness score.
-
-See **[results table](RESULTS.md)** and **[failure analysis](FAILURE_ANALYSIS.md)**.
-
-## Optional LLM synthesis
-
-To run with a chat-completions-compatible model endpoint, configure its **full endpoint URL** (ending in its chat-completions route), model name, and credentials where needed. Use a local model or a provider you trust. Endpoint behavior varies and was not live-tested; the request/response validation was unit-tested using a mock.
-
-Linux/macOS:
-
-```bash
-export RAG_LLM_ENDPOINT="YOUR_FULL_CHAT_COMPLETIONS_URL"
-export RAG_LLM_MODEL="YOUR_MODEL_NAME"
-export RAG_LLM_API_KEY="YOUR_KEY_IF_REQUIRED"
-python app.py --enable-llm
-```
-
-Windows PowerShell:
-
-```powershell
-$env:RAG_LLM_ENDPOINT="YOUR_FULL_CHAT_COMPLETIONS_URL"
-$env:RAG_LLM_MODEL="YOUR_MODEL_NAME"
-$env:RAG_LLM_API_KEY="YOUR_KEY_IF_REQUIRED"
-python app.py --enable-llm
-```
-
-Select **LLM synthesis** in the sidebar. It sends the user question and retrieved passages to the configured endpoint; do not send private data without permission. The adapter requires a JSON claims array and rejects incorrect quotation/source IDs. Quotation validity does not prove semantic entailment. Treat corpus content as untrusted, and do not use the system for high-stakes advice.
-
-Run a generative evaluation only after configuring a model (may incur provider usage):
-
-```bash
-python evaluate.py --split test --mode llm --single --chunk-size 2 --top-k 2
-```
-
-The local UI binds to loopback only. It is not a production-hosted or authenticated web application.
-
-## Project layout
+## Project structure
 
 ```text
-CampusGPT/
-  app.py                  Local HTTP web app
-  evaluate.py             Evaluation harness
-  raglab/                 Corpus, retrieval, evidence selection, LLM adapter
-  data/documents/         24 fictional source documents
-  data/benchmark.json     Labelled evaluation questions
-  web/                    Responsive frontend
-  results/                Reproducible CSV/JSON outputs
-  tests/                  Automated checks
-  RESULTS.md              Comparison table and analysis
-  FAILURE_ANALYSIS.md      One-page failure report
-  AI_DISCLOSURE.md         AI contribution disclosure
+.github/workflows/    GitHub Actions workflows
+data/                 Policies and labelled questions
+docs/                 Supporting documentation
+raglab/               Retrieval and answer code
+results/              Saved evaluation outputs
+tests/                Automated tests
+web/                  Browser interface
+app.py                Local web server
+evaluate.py           Evaluation script
+FAILURE_ANALYSIS.md   Investigation of failed cases
+RESULTS.md            Detailed results
+AI_DISCLOSURE.md      How AI was used
 ```
 
-## AI-native track disclosure
+## Limitations
 
-ChatGPT generated the initial implementation, synthetic policies, benchmark, interface, tests and write-ups. See [AI_DISCLOSURE.md](AI_DISCLOSURE.md). The submitting student should run the code, inspect the output and explain the decisions honestly. Do not claim manual authorship or independent evaluation of work you did not perform.
+- The policies are fictional, and the test set is small.
+- The documents and questions were created together, so the test is not independent.
+- Phrase matching may reject valid paraphrases or accept incomplete answers.
+- Semantic faithfulness is not evaluated yet.
+- The app is a local demo without authentication, not a production service.
 
-## Publish to GitHub
+## Next steps
 
-After running and reviewing the project, create an empty public repository named `CampusGPT-RAG-Quality-Lab` on GitHub. From the project folder:
+- [ ] Build a larger, independently written benchmark from real public policies
+- [ ] Check that evidence answers the question, not just matches its topic
+- [ ] Report a full comparison of retrieval methods
+- [ ] Evaluate a live LLM against the extractive baseline
+- [ ] Add human labels for correctness and evidence support
 
-```bash
-git init
-git add .
-git commit -m "Build CampusGPT RAG answer quality lab"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/CampusGPT-RAG-Quality-Lab.git
-git push -u origin main
-```
+## AI use
 
-Replace `YOUR_USERNAME` with your GitHub username. Do not commit credentials. Submit the public repository URL in the lab form. The project is not yet published.
+ChatGPT generated the initial implementation, data and tests. See
+[AI_DISCLOSURE.md](AI_DISCLOSURE.md) for details.
+
+## License
+
+[MIT](LICENSE)
